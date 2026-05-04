@@ -301,10 +301,3 @@ curl -s http://localhost:8080/me \
 1. Останавливает фоновый worker (через `close(done)`)
 2. Завершает текущие HTTP-запросы (через `server.Shutdown`)
 3. Таймаут завершения — 10 секунд
-
-## Команда
-
-- Amrayev Ruslan — Team Lead
-- Darya Bashar — Core Backend Developer
-- [Участник 3] — Scrum Master
-- [Участник 4] — QA Engineer
