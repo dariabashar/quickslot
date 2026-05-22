@@ -1,4 +1,4 @@
-.PHONY: test test-v build run docker-up docker-down lint clean
+.PHONY: test test-v build build-notification run run-notification docker-up docker-down lint clean
 
 # запуск всех тестов
 test:
@@ -17,9 +17,15 @@ test-cover:
 build:
 	go build -o bin/quickslot ./cmd/app
 
+build-notification:
+	go build -o bin/notification-service ./cmd/notification
+
 # запустить локально
 run:
 	go run ./cmd/app
+
+run-notification:
+	go run ./cmd/notification
 
 # docker
 docker-up:

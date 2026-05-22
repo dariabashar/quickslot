@@ -20,6 +20,7 @@ import (
 	"QuickSlot/internal/service"
 	"QuickSlot/internal/worker"
 	"QuickSlot/pkg/database/mysql"
+	"QuickSlot/pkg/kafka"
 )
 
 // @title QuickSlot API
@@ -46,7 +47,13 @@ func main() {
 
 	// services
 	authService := service.NewAuthService(userRepo)
-	appointmentService := service.NewAppointmentService(appointmentRepo)
+	publisher := kafka.NewPublisherFromEnv(
+		getEnv("KAFKA_BROKERS", "localhost:9092"),
+		getEnv("KAFKA_ENABLED", "false") == "true",
+	)
+	defer func() { _ = publisher.Close() }()
+
+	appointmentService := service.NewAppointmentService(appointmentRepo, userRepo, publisher)
 	slotService := service.NewSlotService(slotRepo)
 	orgService := service.NewOrganizationService(orgRepo)
 	empService := service.NewEmployeeService(empRepo, orgRepo)

@@ -6,6 +6,7 @@
 
 - Go 1.26
 - MySQL 8.0
+- Apache Kafka (Redpanda в Docker) — асинхронные уведомления
 - JWT (HS256) для аутентификации
 - golang-migrate для миграций
 - Docker + Docker Compose
@@ -18,7 +19,8 @@
 docker-compose up --build
 ```
 
-Приложение будет доступно на `http://localhost:8080`.
+Приложение будет доступно на `http://localhost:8080`.  
+Поднимаются также Kafka (порт `19092` с хоста) и **notification microservice**, который читает события и отправляет уведомления (сейчас — в лог; позже можно подключить SMTP/push).
 
 ### Локально
 
@@ -43,12 +45,17 @@ go run ./cmd/app
 | DB_SSL | SSL-режим | false |
 | JWT_SECRET | Секрет для JWT-токенов | — |
 | SERVER_PORT | Порт сервера | 8080 |
+| KAFKA_ENABLED | Публиковать события в Kafka | false |
+| KAFKA_BROKERS | Адреса брокеров | localhost:19092 |
+| KAFKA_TOPIC | Топик уведомлений (notification service) | quickslot.notifications |
+| KAFKA_GROUP_ID | Consumer group notification service | notification-service |
 
 ## Структура проекта
 
 ```
 QuickSlot/
-├── cmd/app/             — точка входа
+├── cmd/app/             — основной API
+├── cmd/notification/    — микросервис уведомлений (Kafka consumer)
 ├── database/migrations/ — SQL-миграции
 ├── internal/
 │   ├── handler/         — HTTP-хэндлеры
@@ -56,10 +63,13 @@ QuickSlot/
 │   ├── model/           — структуры данных
 │   ├── repository/      — работа с БД
 │   ├── service/         — бизнес-логика
-│   └── worker/          — фоновые задачи
+│   ├── worker/          — фоновые задачи
+│   └── notify/          — отправка уведомлений (лог / SMTP)
 ├── pkg/
 │   ├── auth/            — JWT утилиты
-│   └── database/mysql/  — подключение к MySQL
+│   ├── database/mysql/  — подключение к MySQL
+│   ├── events/          — контракт событий Kafka
+│   └── kafka/           — producer / consumer
 ├── Dockerfile
 ├── docker-compose.yml
 └── README.md
@@ -195,6 +205,8 @@ Authorization: Bearer <token>
 | `make test-cover` | Тесты + отчёт покрытия кода |
 | `make build` | Собрать бинарь в `bin/` |
 | `make run` | Запустить приложение локально |
+| `make build-notification` | Собрать микросервис уведомлений |
+| `make run-notification` | Запустить consumer уведомлений |
 | `make docker-up` | Поднять Docker |
 | `make docker-down` | Остановить Docker |
 | `make clean` | Удалить артефакты сборки |
@@ -289,6 +301,22 @@ curl -s http://localhost:8080/me
 # С токеном — получим 200
 curl -s http://localhost:8080/me \
   -H "Authorization: Bearer $TOKEN"
+```
+
+## Уведомления (Kafka)
+
+После успешного **бронирования** или **отмены** основной API публикует JSON-событие в топик `quickslot.notifications`:
+
+- `appointment.booked`
+- `appointment.cancelled`
+
+Микросервис `cmd/notification` читает топик и отправляет уведомление пользователю (по email из события).
+
+**Локально без Docker:** поднять Redpanda/Kafka, затем в двух терминалах:
+
+```bash
+KAFKA_ENABLED=true KAFKA_BROKERS=localhost:19092 go run ./cmd/app
+KAFKA_BROKERS=localhost:19092 go run ./cmd/notification
 ```
 
 ## Фоновые задачи

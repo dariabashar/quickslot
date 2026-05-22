@@ -16,6 +16,30 @@ services:
       timeout: 3s
       retries: 10
 
+  kafka:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.4
+    command:
+      - redpanda
+      - start
+      - --smp
+      - "1"
+      - --memory
+      - 1G
+      - --overprovisioned
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://kafka:9092,external://localhost:19092
+      - --mode
+      - dev-container
+    ports:
+      - "19092:19092"
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   app:
     build: .
     ports:
@@ -29,8 +53,24 @@ services:
       DB_SSL: "false"
       JWT_SECRET: supersecret
       SERVER_PORT: "8080"
+      KAFKA_ENABLED: "true"
+      KAFKA_BROKERS: kafka:9092
     depends_on:
       db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  notification:
+    build:
+      context: .
+      dockerfile: Dockerfile.notification
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_TOPIC: quickslot.notifications
+      KAFKA_GROUP_ID: notification-service
+    depends_on:
+      kafka:
         condition: service_healthy
 
 volumes:

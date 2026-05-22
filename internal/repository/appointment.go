@@ -18,7 +18,7 @@ var (
 
 type AppointmentRepository interface {
 	BookSlot(ctx context.Context, userID, slotID int64) (*model.Appointment, error)
-	CancelBooking(ctx context.Context, userID, appointmentID int64) error
+	CancelBooking(ctx context.Context, userID, appointmentID int64) (*model.Appointment, error)
 	GetUserHistory(ctx context.Context, userID int64, from, to *time.Time) ([]model.AppointmentHistoryItem, error)
 }
 
@@ -85,43 +85,43 @@ func (r *appointmentRepository) BookSlot(ctx context.Context, userID, slotID int
 	return &appointment, nil
 }
 
-func (r *appointmentRepository) CancelBooking(ctx context.Context, userID, appointmentID int64) error {
+func (r *appointmentRepository) CancelBooking(ctx context.Context, userID, appointmentID int64) (*model.Appointment, error) {
 	tx, err := r.db.DB.BeginTxx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	defer func() { _ = tx.Rollback() }()
 
-	var slotID int64
+	var appointment model.Appointment
 	err = tx.GetContext(
 		ctx,
-		&slotID,
-		"SELECT slot_id FROM appointments WHERE id=? AND user_id=? FOR UPDATE",
+		&appointment,
+		"SELECT id, user_id, slot_id FROM appointments WHERE id=? AND user_id=? FOR UPDATE",
 		appointmentID, userID,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return ErrAppointmentNotFound
+			return nil, ErrAppointmentNotFound
 		}
-		return err
+		return nil, err
 	}
 
-	_, err = tx.ExecContext(ctx, "UPDATE time_slots SET is_booked=FALSE WHERE id=?", slotID)
+	_, err = tx.ExecContext(ctx, "UPDATE time_slots SET is_booked=FALSE WHERE id=?", appointment.SlotID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	_, err = tx.ExecContext(ctx, "DELETE FROM appointments WHERE id=? AND user_id=?", appointmentID, userID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if err = tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
 
-	return nil
+	return &appointment, nil
 }
 
 func (r *appointmentRepository) GetUserHistory(ctx context.Context, userID int64, from, to *time.Time) ([]model.AppointmentHistoryItem, error) {

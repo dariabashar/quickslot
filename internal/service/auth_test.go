@@ -36,6 +36,15 @@ func (m *mockUserRepo) GetUserByEmail(email string) (*model.User, error) {
 	return user, nil
 }
 
+func (m *mockUserRepo) GetUserByID(id int64) (*model.User, error) {
+	for _, user := range m.users {
+		if user.ID == id {
+			return user, nil
+		}
+	}
+	return nil, errors.New("user not found")
+}
+
 func TestRegister(t *testing.T) {
 	repo := newMockUserRepo()
 	svc := NewAuthService(repo)
